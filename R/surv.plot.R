@@ -723,7 +723,7 @@ surv.plot <- function(
     pch = 3,
     cex = censoring.cex,                  # increase mark for censored patients.
     # Modify Layout
-    xaxs = "i", yaxs = "i",               # Start axis exactly from zero origin
+    xaxs = "S", yaxs = "i",               # Start x-axis at left origin with right padding for censoring ticks
     xaxt = "n", yaxt = "n",               # Remove the original axes
     bty = bty,                            # Remove borders
     ylim = c(0,1.03),                     # Set y-axis limits
@@ -798,7 +798,10 @@ surv.plot <- function(
 
   if (is.logical(grid)) {
     if (grid == TRUE) {
-      grid(nx = length(xticks)-1, ny = length(yticks)-1)
+      grid(nx = NA, ny = length(yticks) - 1)
+      if (length(xticks) > 2) {
+        abline(v = xticks[-c(1, length(xticks))], col = "lightgray", lty = "dotted")
+      }
     }
   } else {
     stop("`gird` expecting TRUE or FALSE as an argument!")
@@ -818,9 +821,30 @@ surv.plot <- function(
       if(arm_no == 1){
         mapping[length(mapping)+1] <- length(fit$time)
       }
-      if(sum(!is.na(fit$lower[(mapping[i]+1):mapping[i+1]]))>1) {
-        # Extract x_coordinates from survfit object
-        x_values <- fit$time[(mapping[i]+1):mapping[i+1]]
+      idx_range <- (mapping[i]+1):mapping[i+1]
+      x_values <- fit$time[idx_range]
+      lower <- fit$lower[idx_range]
+      upper <- fit$upper[idx_range]
+      xmax <- max(xticks)
+      if (length(x_values) > 0 && max(x_values) > xmax) {
+        keep <- which(x_values <= xmax)
+        if (length(keep) > 0) {
+          last_idx <- max(keep)
+          x_values <- x_values[1:last_idx]
+          lower <- lower[1:last_idx]
+          upper <- upper[1:last_idx]
+          if (x_values[last_idx] < xmax) {
+            x_values <- c(x_values, xmax)
+            lower <- c(lower, lower[last_idx])
+            upper <- c(upper, upper[last_idx])
+          }
+        } else {
+          x_values <- numeric(0)
+          lower <- numeric(0)
+          upper <- numeric(0)
+        }
+      }
+      if(length(x_values) > 1 && sum(!is.na(lower)) > 1) {
         # Create empty vector to store x coordinates.
         x_coordinates <- rep(NA, length(x_values)*2)
         x_coordinates[seq(from = 1, to = length(x_values) * 2, by = 2)] <- x_values
@@ -830,16 +854,12 @@ surv.plot <- function(
         x_coordinates[length(x_coordinates)] <- x_values[length(x_values)]
         x_coordinates <- c(x_coordinates, rev(x_coordinates))
 
-        # Extract y_coordiantes_lwr from surfvit object(lower)
-        lower <- fit$lower[(mapping[i]+1):mapping[i+1]]
         # Creates empty vector to store y coordiantes
         y_coordinates_lwr <- rep(NA, length(lower)*2)
         # Put the same 'lower' in two subsequent element of the vector
         y_coordinates_lwr[seq(1, length(lower)*2, 2)] <- lower
         y_coordinates_lwr[seq(2, length(lower)*2, 2)] <- lower
 
-        # Extract y_coordinates_upr from survfit object(upper)
-        upper <- fit$upper[(mapping[i]+1):mapping[i+1]]
         # Creates empty vector to store y coordinates
         y_coordinates_upr <- rep(NA, length(upper)*2)
         # Put the same 'upper' in two subsequent element of the vector
