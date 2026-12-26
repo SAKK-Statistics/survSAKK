@@ -625,6 +625,47 @@ test_that("Check 'risktable.col'.", {
                           risktable.col = TRUE))
 })
 
+test_that("Cutting curve at xticks leaves right padding for censoring ticks and clips CI band", {
+  data(esophagus, package = "survSAKK")
+  fit <- survfit(Surv(OS.time, OS.event) ~ arm, data = esophagus)
+
+  tf <- tempfile(fileext = ".pdf")
+  pdf(tf)
+  plot_dev <- dev.cur()
+  on.exit({
+    if (plot_dev %in% dev.list()) dev.off(plot_dev)
+    unlink(tf)
+  }, add = TRUE)
+  dev.control(displaylist = "enable")
+  expect_silent(surv.plot(fit = fit, time.unit = "year", xticks = 0:5, grid = TRUE))
+  rp <- recordPlot()
+  expect_silent(surv.plot(fit = fit, time.unit = "year", xticks = c(0, 0.001)))
+  expect_silent(surv.plot(fit = fit, time.unit = "year", xticks = 0:5, conf.band = FALSE))
+  dev.off(plot_dev)
+
+  win_calls <- Filter(function(entry) {
+    args <- entry[[2]]
+    length(args) >= 10 &&
+      is.numeric(args[[2]]) && length(args[[2]]) == 2 &&
+      !is.null(args[["xaxs"]]) && !is.null(args[["bty"]])
+  }, rp[[1]])
+  expect_true(length(win_calls) >= 1)
+  xlim_usr <- win_calls[[1]][[2]][[2]]
+  expect_equal(xlim_usr[1], 0)
+  expect_gt(xlim_usr[2], 5)
+
+  poly_calls <- Filter(function(entry) {
+    args <- entry[[2]]
+    length(args) == 6 && is.numeric(args[[2]]) && is.numeric(args[[3]]) &&
+      length(args[[2]]) > 2 && is.character(args[[4]])
+  }, rp[[1]])
+  expect_equal(length(poly_calls), 2)
+  for (p in poly_calls) {
+    expect_lte(max(p[[2]][[2]]), 5)
+  }
+})
+
+
 
 
 
